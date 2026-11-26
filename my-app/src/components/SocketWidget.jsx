@@ -3,39 +3,66 @@ import { io } from 'socket.io-client';
 
 export function SocketWidget() {
   const role = localStorage.getItem('role');
-  const userId = localStorage.getItem('userId') || '1'; // В идеале брать из токена, но пока так
-  const userName = localStorage.getItem('userEmail') || 'Гость';
+  const userName = localStorage.getItem('email') || 'Гость';
+  const userId = localStorage.getItem('email') || 'user_1'; // Используем email как ID
   
   const [socket, setSocket] = useState(null);
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
+  const [isAdminTyping, setIsAdminTyping] = useState(false);
+  
   const chatEndRef = useRef(null);
+  const typingTimeoutRef = useRef(null);
 
   useEffect(() => {
-    if (role === 'admin') return; // Админу этот виджет не нужен
+    if (role === 'admin') return; // Если это админ, виджет ему не нужен
 
     const newSocket = io('http://localhost:5500');
     setSocket(newSocket);
 
+    // Заходим в свою приватную комнату
     newSocket.emit('join_support', { userId, userName, role });
 
+    // Получаем сообщения от сервера
     newSocket.on('support_message', (msg) => {
       setMessages((prev) => [...prev, msg]);
+      setIsAdminTyping(false); // Админ отправил сообщение, значит перестал печатать
+    });
+
+    // Слушаем событие "админ печатает"
+    newSocket.on('admin_typing', ({ isTyping }) => {
+      setIsAdminTyping(isTyping);
     });
 
     return () => newSocket.disconnect();
   }, [role, userId, userName]);
 
+  // Автоскролл вниз при новом сообщении или индикаторе
   useEffect(() => {
     if (isOpen) chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, isOpen]);
+  }, [messages, isOpen, isAdminTyping]);
+
+  // Отправка события "печатаю" на сервер
+  const handleInputChange = (e) => {
+    setInput(e.target.value);
+    if (socket) {
+      socket.emit('user_typing', { userId, isTyping: true });
+      
+      clearTimeout(typingTimeoutRef.current);
+      typingTimeoutRef.current = setTimeout(() => {
+        socket.emit('user_typing', { userId, isTyping: false });
+      }, 1500);
+    }
+  };
 
   const sendMessage = (e) => {
     e.preventDefault();
     if (input.trim() && socket) {
       socket.emit('support_message', { userId, userName, text: input });
+      socket.emit('user_typing', { userId, isTyping: false }); // Остановили печать
       setInput('');
+      clearTimeout(typingTimeoutRef.current);
     }
   };
 
@@ -43,8 +70,6 @@ export function SocketWidget() {
 
   return (
     <>
-
-
       {/* Плавающая кнопка чата */}
       <button 
         onClick={() => setIsOpen(!isOpen)}
@@ -53,10 +78,10 @@ export function SocketWidget() {
           width: '60px', height: '60px', borderRadius: '50%',
           background: '#9AA1FF', color: '#fff', border: 'none',
           boxShadow: '0 4px 12px rgba(0,0,0,0.15)', cursor: 'pointer',
-          zIndex: 1000, fontSize: '24px'
+          zIndex: 1000, fontSize: '24px', display: 'flex', alignItems: 'center', justifyContent: 'center'
         }}
       >
-        {isOpen ? '✕' : '💬'}
+        {isOpen ? '×' : '💬'}
       </button>
 
       {/* Окно чата */}
@@ -68,26 +93,33 @@ export function SocketWidget() {
           display: 'flex', flexDirection: 'column', overflow: 'hidden',
           zIndex: 1000, border: '1px solid #E5E7EB'
         }}>
-          <div style={{ background: '#F8F9FC', padding: '1rem', borderBottom: '1px solid #E5E7EB' }}>
-            <h3 style={{ margin: 0, fontSize: '1rem' }}>Чат поддержки</h3>
-            <span style={{ fontSize: '0.8rem', color: '#6B7280' }}>Вы: {userName}</span>
+          <div style={{ background: '#F8F9FC', padding: '1rem', borderBottom: '1px solid #E5E7EB', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div>
+              <h3 style={{ margin: 0, fontSize: '1rem' }}>Чат поддержки</h3>
+              <span style={{ fontSize: '0.8rem', color: '#6B7280' }}>Вы: {userName}</span>
+            </div>
           </div>
 
           <div style={{ flex: 1, overflowY: 'auto', padding: '1rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
             {messages.map((msg, i) => (
               <div key={i} style={{
-                alignSelf: msg.user === userName ? 'flex-end' : 'flex-start',
-                background: msg.user === 'Система' ? '#F3F4F6' : (msg.user === userName ? '#9AA1FF' : '#fff'),
-                color: msg.user === 'Система' ? '#6B7280' : (msg.user === userName ? '#fff' : '#1A1D26'),
+                alignSelf: msg.from === 'admin' ? 'flex-start' : 'flex-end',
+                background: msg.from === 'admin' ? '#F3F4F6' : '#9AA1FF',
+                color: msg.from === 'admin' ? '#1A1D26' : '#fff',
                 padding: '0.5rem 0.75rem', borderRadius: '8px', maxWidth: '85%',
-                border: msg.user !== 'Система' && msg.user !== userName ? '1px solid #E5E7EB' : 'none',
                 fontSize: '0.9rem'
               }}>
-                {msg.user !== 'Система' && <div style={{ fontSize: '0.7rem', opacity: 0.8, marginBottom: '0.2rem' }}>{msg.user}</div>}
+                {msg.from === 'admin' && <div style={{ fontSize: '0.7rem', opacity: 0.8, marginBottom: '0.2rem' }}>Поддержка</div>}
                 {msg.text}
                 <div style={{ fontSize: '0.65rem', opacity: 0.6, textAlign: 'right', marginTop: '0.2rem' }}>{msg.time}</div>
               </div>
             ))}
+            
+            {isAdminTyping && (
+              <div style={{ fontSize: '0.8rem', color: '#6B7280', fontStyle: 'italic', padding: '0 0.5rem' }}>
+                Админ печатает...
+              </div>
+            )}
             <div ref={chatEndRef} />
           </div>
 
@@ -95,7 +127,7 @@ export function SocketWidget() {
             <input 
               type="text" 
               value={input} 
-              onChange={(e) => setInput(e.target.value)}
+              onChange={handleInputChange}
               placeholder="Введите сообщение..."
               style={{ flex: 1, border: 'none', outline: 'none', padding: '0.5rem' }}
             />

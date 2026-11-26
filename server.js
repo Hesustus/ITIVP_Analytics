@@ -23,6 +23,9 @@ app.use(cors());
 app.use(express.json());
 
 
+app.get('/health', (req, res) => {
+  res.status(200).json({ status: 'OK' });
+});
 app.use('/auth', authRoutes);
 
 
@@ -128,45 +131,42 @@ app.use((err, req, res, next) => {
 
 const server = http.createServer(app);
 
-// 3. Инициализируем Socket.IO и разрешаем подключение с React
 const io = new Server(server, {
   cors: {
-    origin: "http://localhost:5173", // Твой React-клиент
+    origin: "http://localhost:5173",
     methods: ["GET", "POST"]
   }
 });
 
-// 4. Делаем io доступным в роутах Express (чтобы слать уведомления из API)
 app.set('io', io);
-// Оборачиваем Express в HTTP-сервер
 io.on('connection', (socket) => {
   console.log(`🟢 Подключен: ${socket.id}`);
 
-  // Подключение к системе поддержки
+
+  socket.on('user_typing', ({ userId, isTyping }) => {
+    io.to('admin_room').emit('user_typing', { userId, isTyping });
+  });
+
+  socket.on('admin_typing', ({ targetUserId, isTyping }) => {
+    io.to(`user_${targetUserId}`).emit('admin_typing', { isTyping });
+  });
+
   socket.on('join_support', ({ userId, userName, role }) => {
     if (role === 'admin') {
       socket.join('admin_room');
-      console.log(`👑 Админ вошел в комнату поддержки`);
     } else {
-      socket.join(`user_${userId}`); // Юзер заходит в свою личную комнату
-      // Уведомляем админов, что юзер онлайн
-      io.to('admin_room').emit('user_online', { userId, userName }); 
+      socket.join(`user_${userId}`); 
     }
   });
 
-  // Юзер отправляет сообщение
   socket.on('support_message', ({ userId, userName, text }) => {
     const msg = { userId, userName, text, time: new Date().toLocaleTimeString('ru-RU') };
-    // 1. Отправляем админам
     io.to('admin_room').emit('new_support_message', msg);
-    // 2. Отправляем самому юзеру (чтобы он видел свой текст)
     io.to(`user_${userId}`).emit('support_message', { ...msg, from: 'user' });
   });
 
-  // Админ отвечает
   socket.on('admin_reply', ({ targetUserId, text }) => {
     const msg = { text, time: new Date().toLocaleTimeString('ru-RU'), from: 'admin' };
-    // Отправляем конкретному юзеру
     io.to(`user_${targetUserId}`).emit('support_message', msg);
   });
 
