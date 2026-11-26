@@ -1,3 +1,5 @@
+const http = require('http');
+const { Server } = require('socket.io');
 const dns = require('dns');
 dns.setServers(['8.8.8.8', '1.1.1.1']);
 
@@ -71,6 +73,14 @@ app.post('/events', async (req, res, next) => {
       return res.status(400).json({ error: 'Необходимо указать visitId и eventName' });
     }
     const event = await Event.create({ visitId, eventName, pageUrl, element });
+
+    const io = req.app.get('io');
+    if (io) {
+      io.emit('new_event_alert', {
+        message: `Новое событие: ${eventName} на странице ${pageUrl}`,
+        eventName
+      });
+    }
     res.status(201).json(event);
   } catch (err) {
     if (err.name === 'SequelizeForeignKeyConstraintError') {
@@ -112,12 +122,69 @@ app.use((err, req, res, next) => {
 });
 
 
+
+
+
+
+const server = http.createServer(app);
+
+// 3. Инициализируем Socket.IO и разрешаем подключение с React
+const io = new Server(server, {
+  cors: {
+    origin: "http://localhost:5173", // Твой React-клиент
+    methods: ["GET", "POST"]
+  }
+});
+
+// 4. Делаем io доступным в роутах Express (чтобы слать уведомления из API)
+app.set('io', io);
+// Оборачиваем Express в HTTP-сервер
+io.on('connection', (socket) => {
+  console.log(`🟢 Подключен: ${socket.id}`);
+
+  // Подключение к системе поддержки
+  socket.on('join_support', ({ userId, userName, role }) => {
+    if (role === 'admin') {
+      socket.join('admin_room');
+      console.log(`👑 Админ вошел в комнату поддержки`);
+    } else {
+      socket.join(`user_${userId}`); // Юзер заходит в свою личную комнату
+      // Уведомляем админов, что юзер онлайн
+      io.to('admin_room').emit('user_online', { userId, userName }); 
+    }
+  });
+
+  // Юзер отправляет сообщение
+  socket.on('support_message', ({ userId, userName, text }) => {
+    const msg = { userId, userName, text, time: new Date().toLocaleTimeString('ru-RU') };
+    // 1. Отправляем админам
+    io.to('admin_room').emit('new_support_message', msg);
+    // 2. Отправляем самому юзеру (чтобы он видел свой текст)
+    io.to(`user_${userId}`).emit('support_message', { ...msg, from: 'user' });
+  });
+
+  // Админ отвечает
+  socket.on('admin_reply', ({ targetUserId, text }) => {
+    const msg = { text, time: new Date().toLocaleTimeString('ru-RU'), from: 'admin' };
+    // Отправляем конкретному юзеру
+    io.to(`user_${targetUserId}`).emit('support_message', msg);
+  });
+
+  socket.on('disconnect', () => {
+    console.log(`🔴 Отключен: ${socket.id}`);
+  });
+});
+
+
+
+
+
 const port = 5500;
 (async () => {
   try {
     await sequelize.authenticate();
     console.log('✅ Подключение к БД установлено');
-    app.listen(port, () => console.log(`🚀 http://localhost:${port}`));
+    server.listen(port, () => console.log(`🚀 http://localhost:${port}`));
   } catch (err) {
     console.error('❌ Ошибка БД:', err.message);
     process.exit(1);

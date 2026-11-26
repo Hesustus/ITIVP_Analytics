@@ -1,9 +1,10 @@
 const express = require('express');
 const { Op } = require('sequelize');
-const { Site, Visit, Event, sequelize } = require('../models');
+const { Site, Visit, Event, User, sequelize } = require('../models');
 
 const router = express.Router();
 
+// === ИСПРАВЛЕНО: Добавлена фильтрация по пользователю ===
 router.get('/', async (req, res, next) => {
   try {
     const page = Math.max(parseInt(req.query.page) || 1, 1);
@@ -26,11 +27,21 @@ router.get('/', async (req, res, next) => {
       offset,
       order: [['created_at', 'DESC']],
       distinct: true,
-      include: [{
-        model: Visit,
-        as: 'visits',
-        include: [{ model: Event, as: 'events' }]
-      }]
+      include: [
+        {
+          model: Visit,
+          as: 'visits',
+          include: [{ model: Event, as: 'events' }]
+        },
+        {
+          model: User,
+          as: 'users',
+          where: { id: req.user.id }, // <-- ФИЛЬТР: только сайты текущего юзера
+          required: true,             // <-- ВАЖНО: INNER JOIN, чтобы не возвращало чужие сайты
+          attributes: [], 
+          through: { attributes: [] } 
+        }
+      ]
     });
 
     res.json({
@@ -45,16 +56,29 @@ router.get('/', async (req, res, next) => {
   }
 });
 
+// === ИСПРАВЛЕНО: Защита от получения чужого сайта по ID ===
 router.get('/:id', async (req, res, next) => {
   try {
-    const site = await Site.findByPk(req.params.id, {
-      include: [{
-        model: Visit,
-        as: 'visits',
-        include: [{ model: Event, as: 'events' }]
-      }]
+    const site = await Site.findOne({ // Используем findOne вместо findByPk для фильтрации
+      where: { id: req.params.id },
+      include: [
+        {
+          model: Visit,
+          as: 'visits',
+          include: [{ model: Event, as: 'events' }]
+        },
+        {
+          model: User,
+          as: 'users',
+          where: { id: req.user.id }, 
+          required: true, // <-- ВАЖНО: если нет доступа, вернет null (и мы отдадим 404)
+          attributes: [], 
+          through: { attributes: [] } 
+        }
+      ]
     });
-    if (!site) return res.status(404).json({ error: 'Сайт не найден' });
+    
+    if (!site) return res.status(404).json({ error: 'Сайт не найден или нет доступа' });
     res.json(site);
   } catch (err) {
     next(err);
@@ -67,7 +91,12 @@ router.post('/', async (req, res, next) => {
     if (!name || !domain) {
       return res.status(400).json({ error: 'name и domain обязательны' });
     }
+    
     const site = await Site.create({ name, domain });
+    
+    // ВАЖНО: Привязываем созданный сайт к текущему пользователю!
+    await site.addUser(req.user.id); 
+
     res.status(201).json({ ...site.toJSON(), visits: [] });
   } catch (err) {
     next(err);

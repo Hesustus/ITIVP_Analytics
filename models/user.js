@@ -33,7 +33,8 @@ module.exports = (sequelize, DataTypes) => {
       type: DataTypes.STRING(255),
       allowNull: true,
       field: 'csrf_token'
-    }
+    },
+    role: { type: DataTypes.STRING, defaultValue: 'user' }
   }, {
     sequelize,
     modelName: 'User',

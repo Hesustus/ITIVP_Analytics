@@ -1,6 +1,6 @@
 @baseUrl = http://localhost:5500
 
-
+### ============================================
 # @name login
 POST {{baseUrl}}/auth/login
 Content-Type: application/json
@@ -10,6 +10,7 @@ Content-Type: application/json
     "password": "password123"
 }
 
+### ============================================
 # @name createSite
 POST {{baseUrl}}/mongo-sites
 Authorization: Bearer {{login.response.body.token}}
@@ -17,11 +18,11 @@ X-CSRF-Token: {{login.response.body.csrfToken}}
 Content-Type: application/json
 
 {
-  "name": "Mongo GitHub",
-  "domain": "github.com"
+  "name": "Mongo node",
+  "domain": "node.com"
 }
 
-
+### ============================================
 # @name createVisit
 POST {{baseUrl}}/mongo-sites/{{createSite.response.body._id}}/visits
 Authorization: Bearer {{login.response.body.token}}
@@ -34,7 +35,7 @@ Content-Type: application/json
   "referrer": "google.com"
 }
 
-
+### ============================================
 POST {{baseUrl}}/mongo-sites/{{createSite.response.body._id}}/visits/{{createVisit.response.body.visits[0]._id}}/events
 Authorization: Bearer {{login.response.body.token}}
 X-CSRF-Token: {{login.response.body.csrfToken}}
@@ -46,5 +47,26 @@ Content-Type: application/json
   "element": "buy-btn"
 }
 
+### ============================================
 GET {{baseUrl}}/mongo-sites
 Authorization: Bearer {{login.response.body.token}}
+
+### ============================================
+GET {{baseUrl}}/mongo-sites/6af5cd793b95dc9ed474d2f0
+Authorization: Bearer {{login.response.body.token}}
+
+### ============================================
+PUT {{baseUrl}}/mongo-sites/{{createSite.response.body._id}}
+Authorization: Bearer {{login.response.body.token}}
+X-CSRF-Token: {{login.response.body.csrfToken}}
+Content-Type: application/json
+
+{
+  "name": "Mongo YouTube (Updated)",
+  "domain": "youtube-updated.com"
+}
+
+### ============================================
+DELETE {{baseUrl}}/mongo-sites/{{createSite.response.body._id}}
+Authorization: Bearer {{login.response.body.token}}
+X-CSRF-Token: {{login.response.body.csrfToken}}

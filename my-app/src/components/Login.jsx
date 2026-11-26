@@ -37,6 +37,7 @@ export function Login({ onLogin }) {
         const { data } = await authApi.login(email, password);
         localStorage.setItem('token', data.token);
         localStorage.setItem('csrfToken', data.csrfToken);
+        localStorage.setItem('role', data.role);
         onLogin();
       }
     } catch (err) {

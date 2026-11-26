@@ -52,7 +52,7 @@ router.post('/login', async (req, res, next) => {
     }
 
     const token = jwt.sign(
-      { id: user.id, email: user.email },
+      { id: user.id, email: user.email, role: user.role },
       process.env.JWT_SECRET,
       { expiresIn: '1h' }
     );
@@ -61,7 +61,7 @@ router.post('/login', async (req, res, next) => {
     user.csrfToken = csrfToken;
     await user.save();
 
-    res.json({ token, csrfToken });
+    res.json({ token, csrfToken, role: user.role }); 
   } catch (err) {
     next(err);
   }

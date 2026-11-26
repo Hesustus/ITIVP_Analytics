@@ -1,4 +1,9 @@
+import { SocketWidget } from './SocketWidget';
+
 export function Layout({ children, onLogout, onNavigate }) {
+  // Читаем роль ВНУТРИ компонента, чтобы при каждом рендере она была актуальной
+  const role = localStorage.getItem('role'); 
+
   return (
     <>
       <header className="main-header">
@@ -7,6 +12,12 @@ export function Layout({ children, onLogout, onNavigate }) {
             Hesustus Analytics
           </div>
           <nav className="header-nav">
+            {/* Кнопка "Поддержка" должна быть здесь, внутри навигации */}
+            {role === 'admin' && (
+              <button className="nav-link" onClick={() => onNavigate('admin')}>
+                Поддержка
+              </button>
+            )}
             <button className="nav-link" onClick={() => onNavigate('profile')}>
               Профиль
             </button>
@@ -19,6 +30,7 @@ export function Layout({ children, onLogout, onNavigate }) {
       <div className="main-content">
         {children}
       </div>
+      <SocketWidget />
     </>
   );
 }

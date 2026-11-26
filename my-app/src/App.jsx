@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { AdminSupport } from './components/AdminSupport';
 import { Login } from './components/Login';
 import { Layout } from './components/Layout';
 import { Home } from './components/Home';
@@ -7,6 +8,7 @@ import { SiteForm } from './components/SiteForm';
 import { Profile } from './components/Profile';
 import { sitesApi } from './api';
 import './App.css';
+
 
 function App() {
   const [isAuthed, setIsAuthed] = useState(!!localStorage.getItem('token'));
@@ -117,6 +119,8 @@ function App() {
         return <SiteForm id={selectedSiteId} sites={sites} onAdd={handleAddSite} onEdit={handleEditSite} onNavigate={navigate} />;
       case 'profile':
         return <Profile />;
+      case 'admin':
+        return <AdminSupport />;
       case 'home':
       default:
         return (
