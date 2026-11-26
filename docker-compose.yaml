@@ -1,0 +1,55 @@
+version: '3.8'
+
+services:
+  # База данных PostgreSQL
+  db:
+    image: postgres:15-alpine
+    restart: always
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: phenomenon@
+      POSTGRES_DB: Analytics
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d Analytics"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # Node.js Бэкенд
+  backend:
+    build: . 
+    restart: always
+    ports:
+      - "5500:5500"
+    environment:
+      - DB_USER=postgres
+      - DB_PASSWORD=phenomenon@
+      - DB_NAME=Analytics
+      - DB_HOST=db # ВАЖНО: тут имя сервиса базы данных, а не 127.0.0.1!
+      - JWT_SECRET=QWERTYUIOP1234567890ASDFGHJKLZXC
+      - MONGO_URI=mongodb://gztale12_db_user:Dx8GfHvNcbGG0rM2@ac-iakx4ap-shard-00-00.vqykd0j.mongodb.net:27017,ac-iakx4ap-shard-00-01.vqykd0j.mongodb.net:27017,ac-iakx4ap-shard-00-02.vqykd0j.mongodb.net:27017/hesustus?ssl=true&replicaSet=atlas-7o3h5o-shard-0&authSource=admin&retryWrites=true&w=majority
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:5500/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  # React Фронтенд (Nginx)
+  frontend:
+    build: ./my-app
+    restart: always
+    ports:
+      - "80:80" # Теперь сайт будет доступен по http://localhost (80 порт)
+    depends_on:
+      - backend
+
+# Постоянное хранилище для БД
+volumes:
+  pgdata:
